@@ -1,0 +1,16 @@
+[Unit]
+Description=Mercari Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+EnvironmentFile=__DIR__/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DIR__/venv/bin/python bot.py loop 60
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
