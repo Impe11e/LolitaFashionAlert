@@ -1,0 +1,70 @@
+name: Run bot
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # every 5 minutes (GitHub sometimes starts runs late)
+  workflow_dispatch:         # "Run workflow" button for a manual start
+
+# Only one bot at a time: the next run waits until the current one finishes
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write            # to save the encrypted state to the bot-state branch
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check secrets
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+        run: |
+          [ -n "$TELEGRAM_TOKEN" ] || { echo "::error::Secret TELEGRAM_TOKEN is not set"; exit 1; }
+          [ -n "$STATE_KEY" ] || { echo "::error::Secret STATE_KEY is not set (needed to keep users' data encrypted)"; exit 1; }
+
+      - name: Restore state
+        run: |
+          if git fetch --depth=1 origin bot-state 2>/dev/null; then
+            git show FETCH_HEAD:state.enc > state.enc && echo "State restored"
+          else
+            echo "No saved state yet — first run"
+          fi
+
+      # Each run lives ~4 minutes: answers messages right away and checks Mercari once a minute
+      - name: Run bot
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          STATE_KEY: ${{ secrets.STATE_KEY }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}
+          MAX_USERS: ${{ secrets.MAX_USERS }}
+          MAX_SEARCHES: ${{ secrets.MAX_SEARCHES }}
+        run: python bot.py once 240
+
+      # The state is stored as a single commit in the bot-state branch (overwritten every run),
+      # so main stays clean and the repo doesn't grow
+      - name: Save state
+        if: always()
+        run: |
+          [ -f state.enc ] || exit 0
+          cp state.enc "$RUNNER_TEMP/state.enc"
+          git worktree add --detach "$RUNNER_TEMP/st"
+          cd "$RUNNER_TEMP/st"
+          git switch --orphan bot-state
+          cp "$RUNNER_TEMP/state.enc" state.enc
+          git add -f state.enc
+          git -c user.name="bot" -c user.email="bot@users.noreply.github.com" commit -q -m "state"
+          git push -q -f origin bot-state
