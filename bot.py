@@ -31,12 +31,12 @@ from mercapi.requests import SearchRequestData as S
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
 STATE_KEY = os.environ.get("STATE_KEY", "").strip()
 ADMIN_ID = int(os.environ["ADMIN_ID"]) if os.environ.get("ADMIN_ID", "").strip().isdigit() else None
-MAX_USERS = int(os.environ.get("MAX_USERS", "30"))
+MAX_USERS = int(os.environ.get("MAX_USERS") or 30)
 INVITE_CODE = os.environ.get("INVITE_CODE", "").strip()  # якщо задано — без коду в бота не потрапити
 STATE_FILE = Path(os.environ.get("STATE_FILE", "state.enc" if STATE_KEY else "state.json"))
 
 API = f"https://api.telegram.org/bot{TOKEN}"
-MAX_SEARCHES = int(os.environ.get("MAX_SEARCHES", "20"))  # пошуків на одну людину
+MAX_SEARCHES = int(os.environ.get("MAX_SEARCHES") or 20)  # пошуків на одну людину
 SEEN_LIMIT = 500           # скільки ID лотів пам'ятати на кожен пошук
 FAILS_BEFORE_ALERT = 3     # після скількох помилок поспіль попередити адміна
 MAX_NOTIFY_PER_CHECK = 10  # скільки лотів надсилати за раз (решту — за кнопкою «Показати ще»)
