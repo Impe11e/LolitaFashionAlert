@@ -2,22 +2,30 @@ name: Run bot
 
 on:
   schedule:
-    - cron: "*/5 * * * *"   # every 5 minutes (GitHub sometimes starts runs late)
-  workflow_dispatch:         # "Run workflow" button for a manual start
+    - cron: "*/5 * * * *"   # backup: restarts the chain if it ever stops (GitHub may start these late)
+  workflow_dispatch:         # "Run workflow" button; also used by the bot to queue its next run
 
-# Only one bot at a time: the next run waits until the current one finishes
+# Only one bot at a time: the next run waits in the queue until the current one finishes
 concurrency:
   group: bot
   cancel-in-progress: false
 
 permissions:
   contents: write            # to save the encrypted state to the bot-state branch
+  actions: write             # to queue the next run (keeps the bot online without gaps)
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
+      # Queue the next run right away: it starts as soon as this one ends,
+      # so the bot is online almost all the time even if scheduled runs are late
+      - name: Queue next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run "${{ github.workflow }}" --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" || echo "Could not queue the next run"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -43,7 +51,7 @@ jobs:
             echo "No saved state yet — first run"
           fi
 
-      # Each run lives ~4 minutes: answers messages right away and checks Mercari once a minute
+      # Each run lives ~10 minutes: answers messages right away and checks Mercari once a minute
       - name: Run bot
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -52,7 +60,7 @@ jobs:
           INVITE_CODE: ${{ secrets.INVITE_CODE }}
           MAX_USERS: ${{ secrets.MAX_USERS }}
           MAX_SEARCHES: ${{ secrets.MAX_SEARCHES }}
-        run: python bot.py once 240
+        run: python bot.py once 600
 
       # The state is stored as a single commit in the bot-state branch (overwritten every run),
       # so main stays clean and the repo doesn't grow
